@@ -6,6 +6,7 @@ the MCP server regardless of threading.
 
 from __future__ import annotations
 
+import sqlite3
 from typing import Any
 
 from . import champions as champ
@@ -24,6 +25,9 @@ def index_status() -> dict[str, Any]:
             "SELECT count(*) AS c FROM goals"
         ).fetchone()["c"] > 0
         return {"ready": ready, **meta}
+    except sqlite3.OperationalError:
+        # Tables don't exist yet (fresh database) -> not ready.
+        return {"ready": False}
     finally:
         conn.close()
 

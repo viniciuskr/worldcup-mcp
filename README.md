@@ -6,11 +6,11 @@ An **MCP (Model Context Protocol) server** that ingests, indexes and exposes
 
 It can answer questions like:
 
-- **"Qual o maior artilheiro das copas?"** → `top_scorers`
-- **"Quem ganhou mais vezes?"** → `most_titles`
-- "Quem foi o artilheiro da Copa de 2018?" → `top_scorers(year=2018)`
-- "Qual o retrospecto do Brasil em copas?" → `team_record(team="Brazil")`
-- "Brasil x Argentina em copas?" → `head_to_head("Brazil", "Argentina")`
+- **"Who is the top scorer in World Cup history?"** → `top_scorers`
+- **"Who has won the most times?"** → `most_titles`
+- "Who was the top scorer of the 2018 World Cup?" → `top_scorers(year=2018)`
+- "What is Brazil's World Cup record?" → `team_record(team="Brazil")`
+- "Brazil vs Argentina in World Cups?" → `head_to_head("Brazil", "Argentina")`
 
 ## How it works
 
@@ -103,6 +103,42 @@ Or point directly at the venv Python:
 }
 ```
 
+## Run with Docker (easiest)
+
+The image serves the MCP server over **HTTP (streamable-http)** and refreshes
+the data on a schedule. The cloned repo + SQLite index persist in a named
+volume, and the index is built automatically on first start.
+
+```bash
+docker compose up -d        # build + start in the background
+docker compose logs -f      # watch the bootstrap (clone + index build)
+```
+
+The MCP endpoint is then available at **http://localhost:8000/mcp**.
+
+Point an HTTP-capable MCP client at it (Cursor `~/.cursor/mcp.json`):
+
+```json
+{
+  "mcpServers": {
+    "worldcup": { "url": "http://localhost:8000/mcp" }
+  }
+}
+```
+
+Useful commands:
+
+```bash
+docker compose ps                              # status / health
+docker compose exec worldcup-mcp worldcup-ingest --verbose   # manual refresh
+docker compose down                            # stop (keeps the data volume)
+docker compose down -v                         # stop and wipe the data volume
+```
+
+Relevant compose settings (see `docker-compose.yml`): `WORLDCUP_REFRESH_HOURS`
+(refresh interval, default 24), the `8000:8000` port mapping, and the
+`worldcup-data` volume mounted at `/data`.
+
 ## Keeping the data fresh (periodic refresh)
 
 The dataset changes over time (new editions, corrections). Three options:
@@ -159,6 +195,9 @@ You can also trigger a refresh on demand via the `refresh_data` MCP tool.
 | `WORLDCUP_REPO_URL` | openfootball/worldcup | Source git repository. |
 | `WORLDCUP_REPO_BRANCH` | `master` | Branch to track. |
 | `WORLDCUP_REFRESH_HOURS` | _(unset)_ | If set, server auto-refreshes on this interval. |
+| `WORLDCUP_TRANSPORT` | `stdio` | `stdio` for desktop clients; `streamable-http` (or `sse`) to serve over HTTP. |
+| `WORLDCUP_HOST` | `127.0.0.1` | Bind host for the HTTP transports. |
+| `WORLDCUP_PORT` | `8000` | Bind port for the HTTP transports. |
 
 ## Example results
 
@@ -196,7 +235,7 @@ python scripts/mcp_check.py
 - All-time top scorers aggregate by a normalized name key. Most prolific scorers
   are covered by an alias map, but rare spelling variants could still fragment a
   tally — extend `PLAYER_ALIASES` in `parser.py` if needed.
-- Own goals are attributed to the scoring player but excluded from artilharia
+- Own goals are attributed to the scoring player but excluded from top-scorer
   rankings by default (`include_own_goals=True` to include them).
 
 ## License

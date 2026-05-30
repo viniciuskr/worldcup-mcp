@@ -17,7 +17,14 @@ from .scheduler import start_background_scheduler
 
 log = logging.getLogger("worldcup_mcp.server")
 
-mcp = FastMCP("worldcup")
+# Transport defaults to stdio (for desktop MCP clients like Cursor). Set
+# WORLDCUP_TRANSPORT=streamable-http (or sse) to run as a networked service,
+# e.g. under docker-compose. Host/port apply to the HTTP transports only.
+mcp = FastMCP(
+    "worldcup",
+    host=os.environ.get("WORLDCUP_HOST", "127.0.0.1"),
+    port=int(os.environ.get("WORLDCUP_PORT", "8000")),
+)
 
 
 # --- queries -----------------------------------------------------------------
@@ -131,7 +138,16 @@ def main() -> None:
         except Exception:
             log.exception("Could not start background scheduler.")
 
-    mcp.run()
+    transport = os.environ.get("WORLDCUP_TRANSPORT", "stdio")
+    if transport in ("http", "streamable-http"):
+        log.info("Serving MCP over streamable-http on %s:%s", mcp.settings.host,
+                 mcp.settings.port)
+        mcp.run(transport="streamable-http")
+    elif transport == "sse":
+        log.info("Serving MCP over SSE on %s:%s", mcp.settings.host, mcp.settings.port)
+        mcp.run(transport="sse")
+    else:
+        mcp.run()
 
 
 if __name__ == "__main__":
